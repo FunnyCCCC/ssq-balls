@@ -6,7 +6,7 @@
   const BG = [7, 9, 13];
   const DIM = [55, 65, 80];
 
-  let meta, drawn, drawnByQi, zhushu, feats, coords, combos, offsets;
+  let meta, drawn, drawnByQi, zhushu, feats, coords, combos, offsets, combosP = null;
   let N = 0, TOTAL = 0;
   let X0 = 0, Y0 = 0, X1 = 0, Y1 = 0;
   let cv, ctx, ov, octx, dpr = 1;
@@ -70,16 +70,20 @@
     N = meta.N; TOTAL = meta.total;
     X0 = meta.x0; Y0 = meta.y0; X1 = meta.x1; Y1 = meta.y1;
 
-    const [zb, fb, cb, xb] = await Promise.all([
+    const [zb, fb, xb] = await Promise.all([
       fetch(DATA + 'zhushu.bin').then(r => r.arrayBuffer()),
       fetch(DATA + 'feats.bin').then(r => r.arrayBuffer()),
-      fetch(DATA + 'combos.bin').then(r => r.arrayBuffer()),
       fetch(DATA + 'coords.bin').then(r => r.arrayBuffer()),
     ]);
     zhushu = new Uint8Array(zb);
     feats = new Uint8Array(fb);
-    combos = new Uint8Array(cb);
     coords = new Uint16Array(xb);
+    // combos.bin 最大（6.6MB，压缩后约 3MB），而只有「点开某颗球列出全部注数」时才用得到。
+    // 所以不让它卡住首屏：后台先开始下载，球阵照常先画出来；点球时如果还没到就等它。
+    // 慢网下（比如国内访问 github.io）这一条能把首屏时间从 4 分钟缩到几十秒。
+    combosP = fetch(DATA + 'combos.bin').then(r => r.arrayBuffer()).then(cb => {
+      combos = new Uint8Array(cb);
+    }).catch(() => {});
 
     offsets = new Int32Array(N + 1);
     let acc = 0;
@@ -457,6 +461,13 @@
     if (recs) for (const r of recs) {
       const k = r[2].trim();
       drawnRed.set(k, (drawnRed.get(k) || []).concat(r[0]));
+    }
+    if (!combos) {          // 组合数据还在下载：先把详情画出来，到位后自动重画列表
+      $('list').innerHTML = '<div class="empty" style="padding:18px 14px">正在载入红球组合数据……</div>';
+      $('lcount').textContent = '载入中';
+      $('list').scrollTop = 0;
+      if (combosP) combosP.then(() => { if (sel === i) select(i); });
+      return;
     }
     let html = '';
     for (let k = 0; k < n; k++) {
