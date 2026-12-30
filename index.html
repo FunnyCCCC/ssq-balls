@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>双色球 · 形式球阵选号</title>
+<link rel="stylesheet" href="style.css?v=1798604209">
+</head>
+<body>
+<div id="app">
+
+  <section id="left">
+    <canvas id="cv"></canvas>
+    <canvas id="ov"></canvas>
+
+    <div id="hud">
+      <div id="hud-title">338,989 个形式 · 70 个注数环</div>
+      <div id="hud-sub"><span class="hint-touch">点一个球 → 右侧列出它的全部注数</span><span class="hint-wide">滚轮缩放 · 按住拖动平移 · 点球 → 右侧列出全部注数</span></div>
+    </div>
+
+    <div id="tools">
+      <button id="zin" title="放大">＋</button>
+      <button id="zout" title="缩小">－</button>
+      <button id="zfit" title="复位">⤢</button>
+    </div>
+
+    <div id="search">
+      <input id="q" type="text" inputmode="numeric" placeholder="输入期号定位，如 2026148" autocomplete="off">
+      <button id="qgo">定位</button>
+    </div>
+
+    <div id="legend">
+      <span><i class="lg-dot" style="background:#4b5563"></i>未开出</span>
+      <span><i class="lg-dot" style="background:#ffb703"></i>当年开出（一年一色）</span>
+    </div>
+  </section>
+
+  <section id="right">
+    <div id="empty">
+      <div class="big">← 点一个球</div>
+      <p>每个球 = 一种「形式」<br>（和值 · 跨度 · 3区比 · 质合比 · 奇偶比 · 大小比 · 红尾比 七项全同）</p>
+      <p class="dim">点中后会列出这种形式的<b>全部注数</b>，勾选你想买的。</p>
+    </div>
+
+    <div id="detail" hidden>
+      <header id="dhead">
+        <div id="dno">#—</div>
+        <div id="dform">—</div>
+        <div id="dzhu">—</div>
+        <div id="ddrawn"></div>
+      </header>
+
+      <div id="chips"></div>
+
+      <div id="listwrap">
+        <div id="listbar"><span id="lcount">—</span><span class="dim">勾选你要买的注</span></div>
+        <div id="list"></div>
+      </div>
+    </div>
+
+    <footer id="cart">
+      <div id="cartinfo">已选 <b>0</b> 注 · <b>0</b> 元</div>
+      <div id="cartbtns">
+        <button id="copy">复制</button>
+        <button id="clear">清空</button>
+      </div>
+    </footer>
+  </section>
+
+</div>
+<script src="app.js?v=1798604209"></script>
+</body>
+</html>
