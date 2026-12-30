@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>双色球 · 形式球阵选号</title>
-<link rel="stylesheet" href="style.css?v=1798643115">
+<link rel="stylesheet" href="style.css?v=1798654088">
 </head>
 <body>
 <div id="app">
@@ -22,6 +22,7 @@
       <button id="zin" title="放大">＋</button>
       <button id="zout" title="缩小">－</button>
       <button id="zfit" title="复位">⤢</button>
+      <button id="vbtn" title="思路讲解视频">▶ 讲解</button>
     </div>
 
     <div id="search">
@@ -61,13 +62,40 @@
     <footer id="cart">
       <div id="cartinfo">已选 <b>0</b> 注 · <b>0</b> 元</div>
       <div id="cartbtns">
+        <button id="showcart">已选清单</button>
         <button id="copy">复制</button>
         <button id="clear">清空</button>
       </div>
     </footer>
   </section>
 
+  <!-- 已选清单：按「来源球」分组，可删单注，也可一键回到当初点的那颗球 -->
+  <div id="cpsheet" hidden>
+    <div id="cphead">
+      <div id="cptitle">已选清单 <span id="cpsum"></span></div>
+      <button id="cpclose">收起</button>
+    </div>
+    <div id="cplist"></div>
+  </div>
+
 </div>
-<script src="app.js?v=1798643115"></script>
+
+<!-- 思路讲解视频（点击才加载，不占首屏带宽） -->
+<div id="vmodal" hidden>
+  <div id="vbox">
+    <div id="vhead">
+      <div id="vtitle">双色球特征组合宇宙 · 思路讲解<span id="vsync"></span></div>
+      <div id="vact">
+        <span id="vq"><button data-q="720">720P</button><button data-q="1080">1080P</button></span>
+        <button id="vclose">关闭 ✕</button>
+      </div>
+    </div>
+    <div id="vwrap"><video id="vid" controls playsinline preload="metadata" poster="video/poster.jpg"></video></div>
+    <div id="vfoot">
+      <span id="vnote">…</span>
+    </div>
+  </div>
+</div>
+<script src="app.js?v=1798654088"></script>
 </body>
 </html>

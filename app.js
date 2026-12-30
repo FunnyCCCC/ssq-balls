@@ -18,7 +18,9 @@
   const PAL_CSS = [];
   const PAL_U32 = [];
   let DIM_U32 = 0, BG_U32 = 0;
-  const picked = new Set();       // 已选组合 "04 13 19 22 23 29"
+  // 已选红球组合 → 它来自哪个球（形式序号 i）。
+  // 用 Map 而不是 Set：记住「这一注是从哪个球勾的」，已选清单才能按球分组、一键回到那个球。
+  const picked = new Map();
   const pointers = new Map();
   let drag = null, pinch = null, raf = 0, rafFull = 0, wheelTimer = 0;
 
@@ -112,6 +114,7 @@
     new ResizeObserver(() => { if (sizeCanvas()) render(false); }).observe($('left'));
     bindEvents();
     fit();
+    loadPicked();
     updateCart();
   }
 
@@ -328,6 +331,24 @@
     if (!octx) return;
     octx.setTransform(1, 0, 0, 1, 0, 0);
     octx.clearRect(0, 0, ov.width, ov.height);
+    // 已选来源球：琥珀色小环（和购物栏里的数字同色），一眼看出「哪些球里有勾过的注」，
+    // 不用记住当初点了哪个球。画在覆盖层，不影响命中判定（pick() 不读 ov）。
+    if (picked.size) {
+      const seen = new Set();
+      const rr = Math.max(7 * dpr, Math.min(18 * dpr, scale * 1.6));
+      octx.strokeStyle = '#fbbf24';
+      octx.lineWidth = Math.max(1.5, dpr * 0.9);
+      octx.beginPath();
+      for (const i of picked.values()) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        const x = coords[i * 2] * scale + ox, y = coords[i * 2 + 1] * scale + oy;
+        if (x < -rr || x > ov.width + rr || y < -rr || y > ov.height + rr) continue;
+        octx.moveTo(x + rr, y);
+        octx.arc(x, y, rr, 0, 6.2832);
+      }
+      octx.stroke();
+    }
     if (sel < 0) return;
     const sx = coords[sel * 2] * scale + ox, sy = coords[sel * 2 + 1] * scale + oy;
     if (sx < -60 || sx > cv.width + 60 || sy < -60 || sy > cv.height + 60) return;
@@ -485,21 +506,115 @@
         `<span class="tick">✓</span></div>`;
     }
     $('list').innerHTML = html;
-    $('lcount').textContent = `共 ${n} 注`;
+    updateLcount();
     $('list').scrollTop = 0;
   }
 
   // ---------- 购物车 ----------
+  // 列表标题：「共 n 注」+（这个球里已经勾了 k 注）→「共 8 注 · 本球已选 2 注」
+  function updateLcount() {
+    if (sel < 0) return;
+    const n = zhushu[sel];
+    const on = $('list').querySelectorAll('.row.on').length;
+    $('lcount').textContent = `共 ${n} 注` + (on ? ` · 本球已选 ${on} 注` : '');
+  }
+
   function updateCart() {
     const c = picked.size;
     $('cartinfo').innerHTML = `已选 <b>${c}</b> 注 · <b>${c * 2}</b> 元`;
+    $('showcart').textContent = c ? `已选清单 ${c}` : '已选清单';
+    savePicked();
+    if (!$('cpsheet').hidden) renderCartSheet();
+    drawSel();                       // 重画「来源球」的琥珀色标记环
   }
 
   function toggleRow(row) {
     const key = row.dataset.key;
-    if (picked.has(key)) picked.delete(key); else picked.add(key);
+    if (picked.has(key)) picked.delete(key); else picked.set(key, sel);
     row.classList.toggle('on', picked.has(key));
+    updateLcount();
     updateCart();
+  }
+
+  // ---------- 已选清单（按来源球分组，可删单注 / 回到那个球） ----------
+  // 商品是「某一注红球」，但用户是按球（形式）一球一球挑的：同一个球可能勾几注，
+  // 然后换另一个球再勾几注。勾多了想删几注时，光看「已选 7 注」根本想不起当初是
+  // 在哪个球上勾的 → 所以清单按来源球分组，每组一个「回到该球」按钮。
+  function renderCartSheet() {
+    const groups = new Map();                 // 来源球 i → [key...]
+    for (const [key, i] of picked) {
+      if (!groups.has(i)) groups.set(i, []);
+      groups.get(i).push(key);
+    }
+    if (!groups.size) {
+      $('cplist').innerHTML = '<div class="empty" style="padding:22px 16px">还没勾选任何注。<br>在球阵里点一个球，右侧列表里勾选即可。</div>';
+      $('cpsum').textContent = '';
+      return;
+    }
+    let html = '';
+    const arr = [...groups.entries()].sort((a, b) => a[0] - b[0]);
+    for (const [i, keys] of arr) {
+      keys.sort();
+      const recs = drawn[i];
+      const tag = recs ? `<span class="tag">${recs.map(r => r[0]).join('、')}开过</span>` : '';
+      html += `<div class="cpgrp">` +
+        `<div class="cph">` +
+        `<span class="cpform">${formStr(i)}</span>` +
+        `<span class="cpmeta">#${(i + 1).toLocaleString('en-US')} · 第 ${ringOf(i)} 环 · 本球${zhushu[i]}注中已选 ${keys.length}</span>` +
+        tag +
+        `<button class="cpgo" data-i="${i}">回到该球 ↺</button>` +
+        `</div>`;
+      for (const k of keys) {
+        html += `<div class="cprow"><span class="balls">${k.split(' ').map(v => `<span class="b">${v}</span>`).join('')}</span>` +
+          `<button class="cpdel" data-key="${k}" aria-label="删除这一注">✕</button></div>`;
+      }
+      html += `</div>`;
+    }
+    $('cplist').innerHTML = html;
+    $('cpsum').textContent = `${picked.size} 注 · 来自 ${groups.size} 个球`;
+  }
+
+  function removePick(key) {
+    if (!picked.delete(key)) return;
+    const row = $('list').querySelector(`.row[data-key="${key}"]`);
+    if (row) row.classList.remove('on');
+    updateLcount();
+    updateCart();
+  }
+
+  function openSheet() {
+    $('cpsheet').hidden = false;
+    renderCartSheet();
+  }
+  function closeSheet() { $('cpsheet').hidden = true; }
+
+  // 记住勾选：刷新页面 / 第二天打开还在（浏览器本地存储，不上传）
+  function savePicked() {
+    try {
+      localStorage.setItem('ssq_picked_v1', JSON.stringify([...picked]));
+    } catch (e) {}
+  }
+  function loadPicked() {
+    try {
+      const s = localStorage.getItem('ssq_picked_v1');
+      if (!s) return;
+      const arr = JSON.parse(s);
+      if (!Array.isArray(arr)) return;
+      for (const it of arr) {
+        if (!Array.isArray(it)) continue;
+        const k = it[0], i = it[1] | 0;
+        if (typeof k === 'string' && /^\d\d( \d\d){5}$/.test(k) && i >= 0 && i < N) picked.set(k, i);
+      }
+    } catch (e) {}
+  }
+
+  // 回到某个球：把它移到画布中心、放大到能看清、然后选中（右侧列出它的全部注数）
+  function revealBall(i) {
+    if (i < 0 || i >= N) return;
+    scale = Math.max(scale, fitScale * 12);
+    ox = cv.width / 2 - coords[i * 2] * scale;
+    oy = cv.height / 2 - coords[i * 2 + 1] * scale;
+    select(i);
   }
 
   // ---------- 手势 ----------
@@ -579,11 +694,22 @@
     $('clear').onclick = () => {
       picked.clear();
       document.querySelectorAll('#list .row.on').forEach(r => r.classList.remove('on'));
+      updateLcount();
       updateCart();
     };
 
+    // 已选清单：展开/收起、删单注、回到来源球
+    $('showcart').onclick = () => { if ($('cpsheet').hidden) openSheet(); else closeSheet(); };
+    $('cpclose').onclick = closeSheet;
+    $('cplist').addEventListener('click', e => {
+      const del = e.target.closest('.cpdel');
+      if (del) { removePick(del.dataset.key); return; }
+      const go = e.target.closest('.cpgo');
+      if (go) { closeSheet(); revealBall(+go.dataset.i); }
+    });
+
     $('copy').onclick = async () => {
-      const arr = [...picked].sort();
+      const arr = [...picked.keys()].sort();
       if (!arr.length) return;
       const text = arr.join('\n');
       try { await navigator.clipboard.writeText(text); } catch (err) {
@@ -596,6 +722,64 @@
       const b = $('copy'); const old = b.textContent;
       b.textContent = `已复制 ${arr.length} 注`; setTimeout(() => (b.textContent = old), 1200);
     };
+
+    // ---------- 思路讲解视频 ----------
+    // 视频几十 MB，不在首屏加载：点「▶」时才设 src（手机流量友好）。
+    const vid = $('vid');
+    const SINGLE = !!window.__SINGLE;
+    const VID_BASE = SINGLE ? 'https://funnycccc.github.io/ssq-balls/video/' : 'video/';
+    function videoSrc() {
+      let want = '';
+      try { want = localStorage.getItem('ssq_vq') || ''; } catch (e) {}
+      if (want === '720' || want === '1080') return VID_BASE + 'ssq_' + want + '.mp4';
+      const w = Math.min(window.screen ? screen.width : 1024, window.innerWidth || 1024);
+      const conn = navigator.connection && navigator.connection.effectiveType;
+      const slow = !!conn && /(^|-)(2g|3g)$/.test(conn);
+      return VID_BASE + (slow || w < 720 ? 'ssq_720.mp4' : 'ssq_1080.mp4');
+    }
+    function markQ() {
+      const cur = (vid.getAttribute('src') || '').indexOf('1080') >= 0 ? '1080' : '720';
+      document.querySelectorAll('#vq button').forEach(b => b.classList.toggle('on', b.dataset.q === cur));
+    }
+    document.querySelectorAll('#vq button').forEach(b => {
+      b.onclick = () => {
+        const q = b.dataset.q;
+        try { localStorage.setItem('ssq_vq', q); } catch (e) {}
+        if ((vid.getAttribute('src') || '').indexOf(q) >= 0) { markQ(); return; }
+        const t = vid.currentTime || 0;
+        const seek = () => { try { vid.currentTime = t; } catch (e) {} vid.removeEventListener('loadedmetadata', seek); };
+        vid.addEventListener('loadedmetadata', seek);
+        vid.src = VID_BASE + 'ssq_' + q + '.mp4';
+        vid.load();
+        markQ();
+      };
+    });
+    function openVideo() {
+      const qis = [...drawnByQi.keys()];
+      const latest = qis.length ? Math.max(...qis) : 0;
+      $('vsync').textContent = latest ? `· 同步至第 ${latest} 期（${(meta.draws || qis.length).toLocaleString('en-US')} 期开奖）` : '';
+      $('vnote').innerHTML = '95 秒讲完这套思路：7 项指标怎么定义 → 338,989 种红球形式怎么排成 70 个环 → 2003–2026 每期开奖点亮哪个球 → 每种形式对应几注红球（注数越多越靠中心，越少越靠外环）。' +
+        (SINGLE ? '（单文件版从 GitHub 在线播放，需联网）' : '');
+      vid.poster = VID_BASE + 'poster.jpg';
+      // 先让弹层可见，再设 src / load()：WebKit 不会给 display:none 容器里的 <video> 起加载
+      $('vmodal').hidden = false;
+      if (!vid.getAttribute('src')) {
+        vid.src = videoSrc();
+        // 延迟一拍再 load()：刚设完 src 立刻 load 在这版 WebKit 里起不来
+        setTimeout(() => { try { vid.load(); } catch (e) {} }, 0);
+      }
+      markQ();
+    }
+    function closeVideo() {
+      $('vmodal').hidden = true;
+      try { vid.pause(); } catch (e) {}
+    }
+    $('vbtn').onclick = openVideo;
+    $('vclose').onclick = closeVideo;
+    $('vmodal').addEventListener('click', e => { if (e.target === $('vmodal')) closeVideo(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { if (!$('vmodal').hidden) closeVideo(); if (!$('cpsheet').hidden) closeSheet(); }
+    });
   }
 
   function applyZoom(newScale, cssX, cssY, baseScale, baseOx, baseOy, fast) {
@@ -614,10 +798,7 @@
     if (!v) return;
     const i = drawnByQi.get(v);
     if (i == null) { $('q').value = ''; $('q').placeholder = `没找到 ${v} 期`; return; }
-    scale = Math.max(scale, fitScale * 12);
-    ox = cv.width / 2 - coords[i * 2] * scale;
-    oy = cv.height / 2 - coords[i * 2 + 1] * scale;
-    select(i);
+    revealBall(i);
   }
 
   boot().catch(err => {
