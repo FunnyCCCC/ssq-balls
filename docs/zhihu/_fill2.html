@@ -1,0 +1,52 @@
+<blockquote><p>先说清楚：<strong>这不是预测工具，我也不认为它能提高中奖概率。</strong></p><p>它做的是另一件事：把 C(33,6) = 1,107,568 种红球组合，按 7 个形态指标归并成 <strong>338,989 个「等价类」</strong>，</p><p>再把这 33.9 万个点画成一张能缩放、能点、能查的图。</p></blockquote>
+<p>在线地址（手机、电脑都能直接开，不用注册）：https://funnycccc.github.io/ssq-balls/</p>
+<figure class="image"><img src="https://picx.zhimg.com/v2-15396c5acdc58f7d672d6b04cd5dd65f.jpg" class="content_image" data-rawwidth="1360" data-rawheight="820" width="1360" data-original="https://picx.zhimg.com/v2-15396c5acdc58f7d672d6b04cd5dd65f.jpg" watermark="watermark"></figure>
+<p><em>桌面版长这样：左边球阵总览，右边是点中那颗球的形式、注数和历史开出记录。</em></p>
+<p>下面按「想法 → 实现 → 踩坑」的顺序，把这个项目的全过程写一遍。文末有源码和一个我自己踩过的坑，希望对做数据可视化的朋友有用。</p>
+<hr>
+<h2>一、起点：一张 110 万行的表，看不动</h2>
+<p>33 个红球选 6 个，一共 1,107,568 种组合。这个数字本身没什么稀奇，稀奇的是：<strong>你没法看它。</strong></p>
+<p>110 万行，一行 6 个数字，翻十页就晕了。于是很自然的一个问题是：有没有一种办法，把这 110 万注「压缩」成一张能一眼看完全貌的图？</p>
+<p>我用的办法是<strong>找等价类</strong>。</p>
+<p>每一注 6 个红球，都可以算出 7 个「形态指标」。指标相同的注，我就把它们归成一类，叫一个<strong>「形式」</strong>（form）。</p>
+<p>结果：<strong>1,107,568 注 → 338,989 个形式</strong>，平均每个形式里装着 3.27 注。</p>
+<h2>二、关键一步：7 个指标，先钉死口径</h2>
+<p>这一步是整个项目的地基，也是最容易吵架的地方。7 个指标的口径我定成这样（这是<strong>人为约定</strong>，不是定理）：</p>
+<table data-draft-type="table" data-size="normal" data-row-style="normal"><tbody><tr><th>指标</th><th>怎么算</th></tr><tr><td>和值</td><td>6 个红球相加</td></tr><tr><td>跨度</td><td>最大号 − 最小号</td></tr><tr><td>三区比</td><td>1–11 / 12–22 / 23–33 三个区里各落入几个号</td></tr><tr><td>质合比</td><td>质数：合数。<strong>1 算质数</strong></td></tr><tr><td>奇偶比</td><td>奇数：偶数</td></tr><tr><td>大小比</td><td>≥17 为大（<strong>17 归大</strong>）</td></tr><tr><td>红尾比</td><td>个位数 5–9 为大（<strong>5 算大尾</strong>）</td></tr></tbody></table>
+<p>比例一律「名字在前」写成 <code>质:合</code>、<code>奇:偶</code>、<code>大:小</code>。</p>
+<p>举个例子，2026148 期红球 <code>04 13 19 22 23 29</code>：</p>
+<ul><li>和值 110、跨度 25、三区比 1:3:2、质合 4:2、奇偶 4:2、大小 4:2、红尾 2:4</li><li>拼成形式串：<code>110-25-132-42-42-42-24</code></li></ul>
+<p>这个形式在 338,989 个形式里排 <strong>第 80,341 号</strong>，它下面一共挂着 <strong>4 注</strong>：</p>
+<pre><code>04 13 19 22 23 29
+05 13 17 22 23 30
+05 13 19 20 23 30
+06 13 17 20 23 31</code></pre>
+<p>这 4 注的 7 个指标完全一样，所以它们被归到同一个「形式」下。</p>
+<p>⚠️ <strong>一个必须强调的点</strong>：口径是人为约定的。如果改成「1 不算质数」或者「17 归小」，338,989 这个数字会变，序号会变，图也会变。<strong>方法不变，数字全变</strong>——所以讨论这类问题，第一句永远是「你的口径是什么」。</p>
+<h2>三、把 33.9 万个点，排成 70 个环</h2>
+<p>接下来是「怎么摆」的问题。</p>
+<p>我一开始是按几何去摆的：每环能放多少球就放多少球（六角螺旋、336 环那种）。后来推翻了——因为它和数据的结构无关，只是好看。</p>
+<p>最后定下的规则很简单，<strong>环号 = 注数排名</strong>：</p>
+<ul><li><strong>注数最多的形式在最中心</strong>：76 注，全宇宙只有 1 个</li><li><strong>注数最少的形式在最外圈</strong>：1 注，共 <strong>150,807 个</strong>，占全部形式的 44.5%</li><li>同一环内均布；一共 <strong>70 个环</strong>，对应 70 个注数档位（注数从 1 到 76，其中 61、62、69、71、73、74 这 6 档是空的，所以是 70 环不是 76 环）</li></ul>
+<p>于是图长这样：<strong>中心稀、外圈厚</strong>。最外那一环上挤了 15 万个点，而圆心那一环只有 1 个点。</p>
+<p>这不是画错了，这是数据结构本身长这样。柱状图看一眼就明白：</p>
+<figure class="image"><img src="https://pic1.zhimg.com/v2-0eb5f85129b2aa584e67d64451b1c76f.png" class="content_image" data-rawwidth="1600" data-rawheight="800" width="1600" data-original="https://pic1.zhimg.com/v2-0eb5f85129b2aa584e67d64451b1c76f.png" watermark="watermark"></figure>
+<ul><li>1 注：150,807 个形式（44.5%）</li><li>2 注：62,195 个</li><li>3 注：35,389 个</li><li>注数 ≤ 10 的形式合计占 94.7%</li><li>最多的一种形式 76 注：和值 99、跨度 27、三区比 2:2:2、质合 3:3、奇偶 3:3、大小 3:3、红尾 3:3</li></ul>
+<h2>四、把「开过没开过」叠上去</h2>
+<p>有了球阵，再叠上历史开奖：<strong>2003–2026 年，3,547 期</strong>。</p>
+<ul><li>只点亮了 <strong>3,496 个形式</strong> = 338,989 的 <strong>1.03%</strong></li><li>剩下的 <strong>335,493 个（98.97%）从未开出过</strong>，是灰的</li><li>颜色 = 开出的年份（24 年 24 色）；同一种形式多年开出，取最近一年的颜色</li></ul>
+<figure class="image"><img src="https://picx.zhimg.com/v2-ad1256a9fcec6d07ad4d7a146726b691.png" class="content_image" data-rawwidth="1600" data-rawheight="800" width="1600" data-original="https://picx.zhimg.com/v2-ad1256a9fcec6d07ad4d7a146726b691.png" watermark="watermark"></figure>
+<p>看累计曲线更有意思：2004 年初 90 个 → 2010 年初 977 个 → 2015 年初 1,733 个 → 2020 年初 2,481 个 → 2024 年初 3,057 个 → 现在 3,496 个。<strong>每年新点亮 150 个左右，已经明显放缓。</strong></p>
+<p>为什么放缓？因为容易被「撞到」的形式（注数多的、靠近圆心的那些）早就被撞到了；剩下的全是 1 注、2 注的孤例，只能靠 3,000 多期去慢慢抽这 33.9 万个格子。</p>
+<p>再啰嗦一句：<strong>1.03% 是「形式覆盖率」，不是「中奖概率」。</strong> 任何一注的概率永远是 1/1,107,568（红球部分），跟它在第几环、什么颜色毫无关系。</p>
+<h2>五、做成网页：工作量的大半都在「点得中」上</h2>
+<p>网页是纯静态的：<code>index.html + style.css + app.js</code> 加 5 个二进制数据文件，<strong>没有后端</strong>，放在 GitHub Pages 上。</p>
+<table data-draft-type="table" data-size="normal" data-row-style="normal"><tbody><tr><th>文件</th><th>大小</th><th>内容</th></tr><tr><td>combos.bin</td><td>6.6 MB</td><td>1,107,568 注 × 6 字节（每注 6 个红球）</td></tr><tr><td>feats.bin</td><td>3.05 MB</td><td>338,989 × 9 字节（7 个指标 + 和值跨度）</td></tr><tr><td>coords.bin</td><td>1.36 MB</td><td>33.9 万个点的坐标</td></tr><tr><td>zhushu.bin</td><td>339 KB</td><td>每个形式的注数</td></tr><tr><td>drawn.json</td><td>195 KB</td><td>3,547 期开奖</td></tr></tbody></table>
+<p>33.9 万个点，手机直接画会卡死，所以用了<strong>双路径渲染</strong>：</p>
+<ul><li>缩到很小（总览）时用<strong>预渲染位图</strong>（1/2 分辨率，一张图直接贴）</li><li>放大之后切<strong>矢量逐点画</strong>（阈值 5 倍），保证拖动时 60 帧不掉</li></ul>
+<p>然后就是一堆坑，全是「非功能」的坑：</p>
+<p><strong>坑 1：点不中。</strong> 总览时一个屏幕像素压着几十上百个点，按「离指尖最近」去选，经常选中旁边那颗灰球，面板显示「从未开出」——和眼睛看到的彩色完全矛盾。改成：<strong>先看指尖位置有没有彩色块盖住，有就选彩的，没有才选灰的</strong>。</p>
+<p><strong>坑 2：选中环污染画布。</strong> 选中环原本画在同一张 canvas 上，结果再点一次同一颗球，程序读到自己的白色环，判定成灰球。改成单独一层覆盖画布（<code>pointer-events: none</code>）。</p>
+<p><strong>坑 3：<code>inset: 0</code> 不被某些 WebKit 识别</strong>，加上 <code>contain: strict</code>，canvas 计算出来的宽高直接变 0，画面全空。</p>
+<p><strong>坑 4：6.6 MB 的 combos.bin 加载太慢。</strong> 改成懒加载：先出球阵，点某颗球时再加载注列表，加载中显示「正在载入红球组合数据……」。</p>
+<p>交互最后长这样：滚轮 / 双指缩放、拖动平移、点球看右侧详情、输入期号定位、勾选注数、底部购物车（按 2 元/注估算）、已选清单可按来源球分组并回溯删除。右上角还有一个「▶ 讲解」按钮，弹出一个 95 秒的 4K 讲解视频（720P / 1080P 两档自动选）。</p>
