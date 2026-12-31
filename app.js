@@ -100,8 +100,7 @@
       for (const r of recs) { if (r[1] > y) y = r[1]; drawnByQi.set(r[0], i); }
       yearIdx[i] = Math.max(0, Math.min(23, y - 2003));
     }
-    // 环号从最外圈起算：第 1 环 = 1 注（最外层，150,807 个形式），第 70 环 = 76 注（圆心，1 个形式）
-    const zvals = [...new Set(zhushu)].sort((a, b) => a - b);
+    const zvals = [...new Set(zhushu)].sort((a, b) => b - a);
     ringOfZhu = new Map(zvals.map((v, k) => [v, k + 1]));
 
     buildGrid();
