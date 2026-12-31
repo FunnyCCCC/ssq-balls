@@ -174,7 +174,10 @@ python3 -m http.server 8765
 - 开奖号码等事实数据来自第三方公开页面，**不在本许可授权范围内**；如需商业授权请通过仓库联系作者
 
 > 这不是 OSI 意义上的开源许可（属于 source-available 的非商业许可）：源码可以看、可以学、可以非商业地用，
-> 但不能拿去卖钱或商用。GitHub 会把它识别为 `PolyForm Noncommercial License 1.0.0`。
+> 但不能拿去卖钱或商用。SPDX 标识符：`PolyForm-Noncommercial-1.0.0`。
+>
+> 说明：GitHub 的自动许可识别只覆盖 47 种常见许可，PolyForm 不在其中，所以仓库页会显示 **Other**——
+> 以 `LICENSE` 文件全文为准。
 
 ---
 
