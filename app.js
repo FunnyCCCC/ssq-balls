@@ -112,6 +112,7 @@
     buildBitmaps();
     sizeCanvas();
     new ResizeObserver(() => { if (sizeCanvas()) render(false); }).observe($('left'));
+    initFilter();
     bindEvents();
     fit();
     loadPicked();
@@ -346,6 +347,20 @@
         if (x < -rr || x > ov.width + rr || y < -rr || y > ov.height + rr) continue;
         octx.moveTo(x + rr, y);
         octx.arc(x, y, rr, 0, 6.2832);
+      }
+      octx.stroke();
+    }
+    // 指标筛选命中的球：青色细环（命中多于 6000 个就不逐个画了，只在上面的计数里看）
+    if (fHits && fHits.length && fHits.length <= F_HL_MAX) {
+      const fr = Math.max(5 * dpr, Math.min(13 * dpr, scale * 1.6));
+      octx.strokeStyle = 'rgba(56,189,248,.92)';
+      octx.lineWidth = Math.max(1.1, dpr * 0.75);
+      octx.beginPath();
+      for (const i of fHits) {
+        const fx = coords[i * 2] * scale + ox, fy = coords[i * 2 + 1] * scale + oy;
+        if (fx < -fr || fx > ov.width + fr || fy < -fr || fy > ov.height + fr) continue;
+        octx.moveTo(fx + fr, fy);
+        octx.arc(fx, fy, fr, 0, 6.2832);
       }
       octx.stroke();
     }
@@ -618,6 +633,183 @@
   }
 
   // ---------- 手势 ----------
+  // ---------- 指标筛选（多选 + 级联置灰：搭配不出的取值直接变暗） ----------
+  // 数据来自 data/feats.bin：每个形式 9 个字节
+  //   [0]和值 [1]跨度 [2][3][4]一区/二区/三区个数 [5]质数个数 [6]奇数个数 [7]大号个数(≥17) [8]大尾个数(尾≥5)
+  // 口径与球阵完全一致（1 算质数、17 起算大、红尾 5–9 为大尾）。形式 = 这 7 项全同的注的集合，
+  // 所以「筛形式」就等于「筛注」，而形式只有 338,989 个，比 1,107,568 注少 3 倍多，且特征已经
+  // 算好存好，不用每次重新算 → 毫秒级。
+  // 多选语义：同一项里选多个值 = 「满足其中任意一个」（并集）；不同项之间 = 「同时满足」（交集）。
+  // 防呆原理：每选/取消一个取值，就按「去掉这一项、其余条件全满足」的子集重新统计每个取值还剩
+  // 多少形式，剩 0 个的取值标暗；点暗的会告诉你冲突在哪。这样「选了一堆条件、点筛选却空的」
+  // 根本发生不了——因为空的那条路一开始就点不下去。
+  const FM = [
+    { name: '和值',   max: 184, get: b => feats[b],      lbl: v => '' + v },
+    { name: '跨度',   max: 33,  get: b => feats[b + 1],  lbl: v => '' + v },
+    { name: '3区比',  max: 667, get: b => feats[b + 2] * 100 + feats[b + 3] * 10 + feats[b + 4],
+      lbl: v => Math.floor(v / 100) + ':' + (Math.floor(v / 10) % 10) + ':' + (v % 10) },
+    { name: '质合比', max: 7, get: b => feats[b + 5], lbl: v => v + ':' + (6 - v) },
+    { name: '奇偶比', max: 7, get: b => feats[b + 6], lbl: v => v + ':' + (6 - v) },
+    { name: '大小比', max: 7, get: b => feats[b + 7], lbl: v => v + ':' + (6 - v) },
+    { name: '红尾比', max: 7, get: b => feats[b + 8], lbl: v => v + ':' + (6 - v) },
+  ];
+  let fMask = null;                          // 每个指标：Uint8Array(max)，1 = 这个取值已选
+  let fNsel = null;                          // 每个指标选了几个值
+  let fBase = null;                          // 无筛选时每个取值有多少形式
+  let fCnts = null;                          // 当前条件下每个指标「还能选哪些值、各剩多少」
+  let fHits = null;                          // 命中的形式序号（无筛选时 null → 球阵不画环）
+  let fZhu = 0;                              // 命中形式的注数合计
+  let fMsgT = 0;
+  const F_HL_MAX = 6000;                     // 命中的球最多逐个画环，再多就只在球阵上看分布
+
+  function fAny() { for (let k = 0; k < 7; k++) if (fNsel[k]) return true; return false; }
+  function fFmt(n) { return n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : '' + n; }
+
+  function formLbl(i) {
+    const b = i * 9; const t = k => feats[b + k] + ':' + (6 - feats[b + k]);
+    return feats[b] + '-' + feats[b + 1] + '-' + feats[b + 2] + ':' + feats[b + 3] + ':' + feats[b + 4] +
+      '-' + t(5) + '-' + t(6) + '-' + t(7) + '-' + t(8);
+  }
+
+  function fMsg(t) {
+    const el = $('fmsg');
+    clearTimeout(fMsgT);
+    if (!t) { el.classList.remove('on'); return; }
+    el.textContent = t; el.classList.add('on');
+    fMsgT = setTimeout(() => el.classList.remove('on'), 3200);
+  }
+
+  // 是否命中：每个指标只要选过，就要求取值落在已选集合里（同项多选取并集，不同项取交集）
+  function fHit(b) {
+    for (let k = 0; k < 7; k++) {
+      if (fNsel[k] && !fMask[k][FM[k].get(b)]) return false;
+    }
+    return true;
+  }
+  // 去掉某一项的约束后再判断：用来算「这一项还能换/再加哪些值」
+  function fHitSkip(b, skip) {
+    for (let k = 0; k < 7; k++) {
+      if (k === skip || !fNsel[k]) continue;
+      if (!fMask[k][FM[k].get(b)]) return false;
+    }
+    return true;
+  }
+
+  function initFilter() {
+    fMask = []; fNsel = new Int8Array(7); fBase = [];
+    for (let k = 0; k < 7; k++) { fMask.push(new Uint8Array(FM[k].max)); fBase.push(new Uint32Array(FM[k].max)); }
+    for (let i = 0; i < N; i++) {
+      const b = i * 9;
+      for (let k = 0; k < 7; k++) fBase[k][FM[k].get(b)]++;
+    }
+    let html = '';
+    for (let k = 0; k < 7; k++) {
+      const m = FM[k], c = fBase[k];
+      html += '<div class="frow"><div class="fname">' + m.name + '</div><div class="fchips" data-k="' + k + '">';
+      for (let v = 0; v < m.max; v++) {
+        if (!c[v]) continue;
+        html += '<button class="fchip" data-k="' + k + '" data-v="' + v + '">' + m.lbl(v) + '<i></i></button>';
+      }
+      html += '</div></div>';
+    }
+    $('frows').innerHTML = html;
+
+    // 点 chip：可用的 → 选中/取消（多选，可同时选多个值）；暗的 → 说明为什么不行（不改变选择）
+    $('frows').addEventListener('click', e => {
+      const el = e.target.closest('.fchip');
+      if (!el) return;
+      const k = +el.dataset.k, v = +el.dataset.v;
+      if (el.classList.contains('off')) {
+        fMsg('「' + FM[k].name + ' ' + FM[k].lbl(v) + '」和已选条件搭配不出任何组合 —— 换个值，或先把已选的条件取消');
+        return;
+      }
+      if (fMask[k][v]) { fMask[k][v] = 0; fNsel[k]--; }
+      else { fMask[k][v] = 1; fNsel[k]++; }
+      fMsg('');
+      fRecompute();
+    });
+    $('fbtn').onclick = () => { if ($('fsheet').hidden) openFilter(); else closeFilter(); };
+    $('fclose').onclick = closeFilter;
+    $('fclear').onclick = () => {
+      for (let k = 0; k < 7; k++) { fMask[k].fill(0); fNsel[k] = 0; }
+      fMsg(''); fRecompute();
+    };
+    $('flist').addEventListener('click', e => {
+      const it = e.target.closest('.fitem');
+      if (!it) return;
+      closeFilter();
+      revealBall(+it.dataset.i);
+    });
+    fRecompute();
+  }
+
+  function openFilter() { $('fsheet').hidden = false; if (!fCnts) fRecompute(); drawSel(); }
+  function closeFilter() { $('fsheet').hidden = true; }
+
+  function fRecompute() {
+    const any = fAny();
+    const cnts = [];
+    for (let k = 0; k < 7; k++) cnts.push(new Uint32Array(FM[k].max));
+
+    if (!any) {
+      for (let k = 0; k < 7; k++) cnts[k].set(fBase[k]);
+      fHits = null; fZhu = TOTAL;
+    } else {
+      const hits = [];
+      let zs = 0;
+      for (let i = 0; i < N; i++) {
+        const b = i * 9;
+        if (fHit(b)) { hits.push(i); zs += zhushu[i]; }
+      }
+      fHits = hits; fZhu = zs;
+      // 每个指标「还能选哪些值」：去掉它自己的约束重新数一遍
+      for (let k = 0; k < 7; k++) {
+        const c = cnts[k], g = FM[k].get;
+        for (let i = 0; i < N; i++) {
+          const b = i * 9;
+          if (fHitSkip(b, k)) c[g(b)]++;
+        }
+      }
+    }
+    fCnts = cnts;
+    fRender();
+  }
+
+  function fRender() {
+    const c = fCnts, chips = $('frows').getElementsByClassName('fchip');
+    let nsel = 0;
+    for (let k = 0; k < 7; k++) nsel += fNsel[k];
+    for (let j = 0; j < chips.length; j++) {
+      const el = chips[j], k = +el.dataset.k, v = +el.dataset.v, n = c[k][v];
+      el.classList.toggle('off', !n);
+      el.classList.toggle('on', !!fMask[k][v]);
+      el.firstElementChild.textContent = n ? fFmt(n) : '';
+    }
+    const any = nsel > 0;
+    $('fsum').textContent = any
+      ? '命中 ' + fHits.length.toLocaleString('en-US') + ' 个形式 · ' + fZhu.toLocaleString('en-US') + ' 注'
+      : '全部 ' + N.toLocaleString('en-US') + ' 个形式 · ' + TOTAL.toLocaleString('en-US') + ' 注';
+    $('fbtn').classList.toggle('act', any);
+    $('fclear').textContent = any ? '清空 (' + nsel + ')' : '清空';
+    fRenderList();
+    drawSel();
+  }
+
+  function fRenderList() {
+    if (!fHits) { $('flist').innerHTML = ''; return; }
+    const arr = fHits.slice().sort((x, y) => zhushu[y] - zhushu[x] || x - y);
+    const lim = Math.min(arr.length, 200);
+    let h = '<div class="fbar">命中的形式（按注数从多到少' + (arr.length > lim ? '，先列 200 个' : '') + '）· 点一下 → 跳到球阵</div>';
+    for (let j = 0; j < lim; j++) {
+      const i = arr[j], rs = drawn[i];
+      h += '<div class="fitem" data-i="' + i + '"><span class="fform">' + formLbl(i) + '</span>' +
+        '<span class="fzhu">' + zhushu[i] + ' 注</span>' +
+        (rs ? '<span class="tag">' + rs.map(r => r[0]).join('、') + '开过</span>' : '') + '</div>';
+    }
+    if (arr.length > lim) h += '<div class="fbar">还有 ' + (arr.length - lim).toLocaleString('en-US') + ' 个没列出，把条件再收一收。</div>';
+    $('flist').innerHTML = h;
+  }
+
   function bindEvents() {
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId);
@@ -778,7 +970,7 @@
     $('vclose').onclick = closeVideo;
     $('vmodal').addEventListener('click', e => { if (e.target === $('vmodal')) closeVideo(); });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { if (!$('vmodal').hidden) closeVideo(); if (!$('cpsheet').hidden) closeSheet(); }
+      if (e.key === 'Escape') { if (!$('vmodal').hidden) closeVideo(); if (!$('cpsheet').hidden) closeSheet(); if (!$('fsheet').hidden) closeFilter(); }
     });
   }
 
