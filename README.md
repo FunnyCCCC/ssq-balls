@@ -114,11 +114,12 @@ data/
   combos.bin          6 字节/注：全部 1,107,568 注红球（按形式顺序排）
   drawn.json          形式序号 → [[期号, 年份, 红球串, 蓝球], ...]
 video/
-  ssq_720.mp4         讲解视频 720P（约 6.1 MB）
-  ssq_1080.mp4        讲解视频 1080P（约 9.2 MB）
+  ssq_720.mp4         讲解视频 720P（约 7.7 MB，含背景音乐）
+  ssq_1080.mp4        讲解视频 1080P（约 10.8 MB，含背景音乐）
   poster.jpg          视频封面
 video_update.sh       视频更新流水线（跑在电脑/iSH 里的 ffmpeg 切片 + 浏览器里 WebCodecs 编码）
 webenc/               视频编码页面（runner.html + mp4box.js + mp4-muxer.js + 本地 HTTP 服务）
+assets/bgm95.wav      背景音乐源（95 s，拼接时合进成品音轨）
 docs/preview.jpg      本 README 的界面截图
 ```
 
@@ -163,7 +164,7 @@ sh video_update.sh <母版> --push                    # 顺带拷进 dist 并 gi
 ① `ffmpeg2 -f segment -segment_time 12 -reset_timestamps 1` 把 4K 母版切成 8 个分片；
 ② 起本地 HTTP 服务（`webenc/rserver.py`，带 Range + `/upload`），用 `minis-browser-use` 让内置浏览器打开 `webenc/runner.html`；
 ③ 页面里用 **WebCodecs**：`mp4box.js` 解封装 → `VideoDecoder` → canvas → `VideoEncoder`（系统 **VideoToolbox** 硬编）→ `mp4-muxer` 打包 → `fetch POST /upload` 回本地；
-④ `ffmpeg2 -f concat -c copy` 拼成完整 720p / 1080p（母版无音轨，不用合音）；
+④ `ffmpeg2 -f concat -c copy` 拼出无声画面，再与 `assets/bgm95.wav` 合流（`-c:v copy -c:a aac -b:a 128k -shortest -movflags +faststart`）——**母版和浏览器编码都只有视频帧，不合并这一步成品就是静音的**；
 ⑤ 取母版 `t=50.0s` 那一帧当 `poster.jpg`。
 
 实测（本机 iPhone·iSH，95 s / 5700 帧 / 3840×2160 60fps）：**720p ≈ 3 分钟、1080p ≈ 4 分钟**，比 ffmpeg 软编（75 / 65 分钟）快 18 倍左右。
