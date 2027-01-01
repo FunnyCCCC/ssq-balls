@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>双色球 · 形式球阵选号</title>
-<link rel="stylesheet" href="style.css?v=1798725675">
+<link rel="stylesheet" href="style.css?v=1798802323">
 </head>
 <body>
 <div id="app">
@@ -22,6 +22,7 @@
       <button id="zin" title="放大">＋</button>
       <button id="zout" title="缩小">－</button>
       <button id="zfit" title="复位">⤢</button>
+      <button id="fbtn" title="按指标筛选：选一项后，其余指标里搭配不出东西的取值会自动变暗">指标</button>
       <button id="vbtn" title="思路讲解视频">▶ 讲解</button>
     </div>
 
@@ -69,6 +70,23 @@
     </footer>
   </section>
 
+  <!-- 指标筛选：选一项后，搭配不出的取值自动变暗 -->
+  <div id="fsheet" hidden>
+    <div id="fhead">
+      <div id="ftitle">按指标筛选 <span id="fsum"></span></div>
+      <div id="fact">
+        <button id="fclear">清空</button>
+        <button id="fclose">收起</button>
+      </div>
+    </div>
+    <div id="fn" class="fnote">口径和球阵一致：<b>1 算质数</b>、<b>17 起算大</b>、红尾 <b>5–9 为大尾</b>。<b>同一项可多选</b>（多选取并集，不同项取交集，如和值 104、105 + 跨度 12 就是三组条件）。选好后，其余指标里「和已选条件搭配不出任何形式」的取值会变暗（点它会告诉你冲突在哪）；每个取值后面的小数字 = 当前条件下还剩多少个形式。</div>
+    <div id="fmsg"></div>
+    <div id="fbody">
+      <div id="frows"></div>
+      <div id="flist"></div>
+    </div>
+  </div>
+
   <!-- 已选清单：按「来源球」分组，可删单注，也可一键回到当初点的那颗球 -->
   <div id="cpsheet" hidden>
     <div id="cphead">
@@ -96,6 +114,6 @@
     </div>
   </div>
 </div>
-<script src="app.js?v=1798725675"></script>
+<script src="app.js?v=1798802323"></script>
 </body>
 </html>
