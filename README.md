@@ -114,9 +114,11 @@ data/
   combos.bin          6 字节/注：全部 1,107,568 注红球（按形式顺序排）
   drawn.json          形式序号 → [[期号, 年份, 红球串, 蓝球], ...]
 video/
-  ssq_720.mp4         讲解视频 720P（约 7.3 MB）
-  ssq_1080.mp4        讲解视频 1080P（约 10.3 MB）
+  ssq_720.mp4         讲解视频 720P（约 6.1 MB）
+  ssq_1080.mp4        讲解视频 1080P（约 9.2 MB）
   poster.jpg          视频封面
+video_update.sh       视频更新流水线（跑在电脑/iSH 里的 ffmpeg 切片 + 浏览器里 WebCodecs 编码）
+webenc/               视频编码页面（runner.html + mp4box.js + mp4-muxer.js + 本地 HTTP 服务）
 docs/preview.jpg      本 README 的界面截图
 ```
 
@@ -145,7 +147,27 @@ python3 -m http.server 8765
 「形式串 → 序号」查找表（338,989 行），**未随仓库发布**；自己维护的话按上面「7 项指标口径」重算即可。
 
 - 数据是**静态文件**，所以更新后网友**刷新页面**就是最新数据（资源带 `?v=时间戳`，不会吃旧缓存）。
-- **讲解视频是快照**：里面写的期数在渲染那一刻固定，新开期后视频不会自动跟着变（重渲约 1 小时）。
+- **讲解视频是快照**：里面写的期数在渲染那一刻固定，新开期后视频不会自动跟着变（用 `video_update.sh` 重渲，全程约 9 分钟，见下）。
+
+---
+
+## 更新视频（维护者用，本机 iSH 里跑）
+
+对着新的 4K 母版重出两档网页版：
+
+```sh
+sh video_update.sh /tmp/vid/final95_v7.mp4          # ①~⑤ 全跑，9 分钟左右
+sh video_update.sh <母版> --push                    # 顺带拷进 dist 并 git push
+```
+
+① `ffmpeg2 -f segment -segment_time 12 -reset_timestamps 1` 把 4K 母版切成 8 个分片；
+② 起本地 HTTP 服务（`webenc/rserver.py`，带 Range + `/upload`），用 `minis-browser-use` 让内置浏览器打开 `webenc/runner.html`；
+③ 页面里用 **WebCodecs**：`mp4box.js` 解封装 → `VideoDecoder` → canvas → `VideoEncoder`（系统 **VideoToolbox** 硬编）→ `mp4-muxer` 打包 → `fetch POST /upload` 回本地；
+④ `ffmpeg2 -f concat -c copy` 拼成完整 720p / 1080p（母版无音轨，不用合音）；
+⑤ 取母版 `t=50.0s` 那一帧当 `poster.jpg`。
+
+实测（本机 iPhone·iSH，95 s / 5700 帧 / 3840×2160 60fps）：**720p ≈ 3 分钟、1080p ≈ 4 分钟**，比 ffmpeg 软编（75 / 65 分钟）快 18 倍左右。
+要点：`<video>` 在 iOS WKWebView 里 `play()` 不推进，只能走 WebCodecs；分片时间戳要先减掉第一帧 cts；整轮要在前景开着浏览器标签跑（约 4 分钟/档）。
 
 ---
 
